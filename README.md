@@ -36,6 +36,8 @@ Cada usuário tem um ou mais **perfis** (tabela `atribuicoes`). Professores e au
 | Usuários e perfis | vê | — | contas de famílias | — | — | — | gerencia |
 | Auditoria | vê | — | — | — | — | — | vê |
 
+**Coordenação fazendo a secretaria.** Enquanto a escola não tiver secretária, a coordenação recebe também todas as permissões da secretaria (matrículas, documentos, fichas, acesso das famílias), além das suas. É uma chave da escola (`escola.coordenacao_faz_secretaria`, ligada por padrão) que a direção ou o administrador liga e desliga em **Usuários**. No banco, as funções `tem_papel` e `tem_algum_papel` aplicam a regra, então vale para todas as políticas; no app, a sessão inclui o perfil secretaria para quem é da coordenação (`src/lib/sessao.ts`). A aprovação da matrícula continua só da direção.
+
 Regras do fluxo de matrícula (no banco, função `mudar_status_matricula`):
 
 - em análise → aguardando direção: só com todos os documentos obrigatórios entregues;

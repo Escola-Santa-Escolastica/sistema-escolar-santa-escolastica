@@ -472,4 +472,39 @@ select tst.falha('select * from public.calendario_dias', 'visitante não lê a t
 select tst.falha('select * from public.frequencias', 'visitante não lê frequência', 'permission denied');
 reset role;
 
+\echo '--- Coordenação com as funções da secretaria (chave ligada por padrão)'
+select tst.ok((select coordenacao_faz_secretaria from public.escola), 'chave vem ligada');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a3', false);
+select public.criar_matricula(jsonb_build_object(
+  'aluno', jsonb_build_object('nome', 'Teo Coordenacao', 'data_nascimento', '2024-02-10'),
+  'responsaveis', jsonb_build_array(jsonb_build_object('nome', 'Rita Coordenacao', 'cpf', '12312312399',
+    'parentesco', 'Mãe', 'filiacao', 'mae', 'responsavel_legal', true, 'responsavel_financeiro', true)),
+  'matricula', jsonb_build_object('etapa_id', (select id from public.etapas where nome = 'Maternal II'), 'turno_pretendido', 'manha')
+)) as mat_coord \gset
+select tst.ok((select status from public.matriculas where id = :'mat_coord') = 'em_analise', 'coordenação faz matrícula');
+select tst.ok(tst.linhas(format($q$update public.documentos_entregues set status = 'entregue', conferido_por = auth.uid(), conferido_em = now()
+  where matricula_id = %L$q$, :'mat_coord')) = 8, 'coordenação marca os documentos');
+select tst.ok((public.mudar_status_matricula(:'mat_coord', 'aguardando_aprovacao')).status = 'aguardando_aprovacao', 'coordenação envia para a direção');
+select tst.falha(format('select public.mudar_status_matricula(%L, ''matriculado'')', :'mat_coord'),
+  'coordenação continua sem aprovar matrícula', 'não permitida');
+select tst.ok(tst.linhas('update public.escola set coordenacao_faz_secretaria = false') = 0, 'coordenação não desliga a chave');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', false);
+select tst.ok(tst.linhas('update public.escola set coordenacao_faz_secretaria = false') = 1, 'direção desliga a chave');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a3', false);
+select tst.falha($q$select public.criar_matricula(jsonb_build_object(
+  'aluno', jsonb_build_object('nome', 'Outra Coordenacao', 'data_nascimento', '2024-03-10'),
+  'responsaveis', '[]'::jsonb, 'matricula', jsonb_build_object('etapa_id', (select id from public.etapas limit 1), 'turno_pretendido', 'manha')))$q$,
+  'chave desligada: coordenação não faz matrícula', 'secretaria');
+select tst.ok(tst.conta('select * from public.alunos') > 0, 'chave desligada: coordenação continua vendo os alunos');
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a4', false);
+select tst.ok(public.tem_papel('secretaria'), 'secretaria segue com o próprio perfil');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a5', false);
+select tst.ok(not public.tem_papel('secretaria'), 'professora não ganha funções da secretaria');
+reset role;
+update public.escola set coordenacao_faz_secretaria = true;
+
 \echo '=== TODOS OS TESTES PASSARAM ==='

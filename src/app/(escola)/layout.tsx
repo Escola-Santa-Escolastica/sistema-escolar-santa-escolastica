@@ -12,10 +12,10 @@ export default async function LayoutEscola({ children }: { children: React.React
   if (eSoFamilia(sessao.papeis)) redirect('/familia');
 
   const menu = menuDoUsuario(sessao.papeis).map(({ href, rotulo }) => ({ href, rotulo }));
-  const perfil = sessao.papeis
+  const perfil = sessao.papeisReais
     .filter((p) => p !== 'responsavel')
     .map((p) => ROTULO_PAPEL[p])
-    .join(', ');
+    .join(', ') + (sessao.coordenacaoFazSecretaria ? ' (com a secretaria)' : '');
 
   return (
     <>

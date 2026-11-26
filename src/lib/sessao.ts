@@ -10,7 +10,12 @@ export type Sessao = {
   userId: string;
   email: string;
   nome: string;
+  /** Perfis que valem para as permissões (inclui 'secretaria' quando a coordenação faz a secretaria). */
   papeis: Papel[];
+  /** Perfis atribuídos de fato, para mostrar na tela. */
+  papeisReais: Papel[];
+  /** A coordenação desta conta está fazendo também o trabalho da secretaria. */
+  coordenacaoFazSecretaria: boolean;
   atribuicoes: Atribuicao[];
 };
 
@@ -21,18 +26,25 @@ export const obterSessao = cache(async (): Promise<Sessao | null> => {
   const claims = claimsData?.claims;
   if (!claims?.sub) return null;
 
-  const [{ data: atribuicoes }, { data: pessoa }] = await Promise.all([
+  const [{ data: atribuicoes }, { data: pessoa }, { data: escola }] = await Promise.all([
     supabase.rpc('meus_papeis'),
     supabase.from('pessoas').select('nome').eq('user_id', claims.sub).maybeSingle(),
+    supabase.from('escola').select('coordenacao_faz_secretaria').maybeSingle(),
   ]);
 
   const lista = (atribuicoes ?? []) as Atribuicao[];
   const email = typeof claims.email === 'string' ? claims.email : '';
+  const papeisReais = [...new Set(lista.map((a) => a.papel))];
+  // Mesma regra do banco (tem_papel): com a chave ligada, coordenação conta como secretaria.
+  const fazSecretaria = Boolean(escola?.coordenacao_faz_secretaria)
+    && papeisReais.includes('coordenacao') && !papeisReais.includes('secretaria');
   return {
     userId: claims.sub,
     email,
     nome: pessoa?.nome ?? email,
-    papeis: [...new Set(lista.map((a) => a.papel))],
+    papeis: fazSecretaria ? [...papeisReais, 'secretaria'] : papeisReais,
+    papeisReais,
+    coordenacaoFazSecretaria: fazSecretaria,
     atribuicoes: lista,
   };
 });

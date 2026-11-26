@@ -79,3 +79,13 @@ export async function alternarPerfil(form: FormData) {
   await supabase.from('atribuicoes').update({ ativo: !ativo }).eq('id', id);
   revalidatePath('/usuarios');
 }
+
+/** Liga/desliga "a coordenação também faz o trabalho da secretaria". Direção ou administrador. */
+export async function alternarCoordenacaoSecretaria(form: FormData) {
+  await exigirSessao(['admin', 'direcao']);
+  const ligar = form.get('ligar') === 'true';
+  const supabase = await criarClienteSupabase();
+  const { error } = await supabase.from('escola').update({ coordenacao_faz_secretaria: ligar }).eq('id', true);
+  if (error) console.error('[usuarios] chave coordenação/secretaria:', error.message);
+  revalidatePath('/', 'layout');
+}

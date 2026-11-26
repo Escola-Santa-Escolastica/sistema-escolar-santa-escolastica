@@ -4,7 +4,7 @@ import { criarClienteSupabase } from '@/lib/supabase/server';
 import { criarClienteAdmin } from '@/lib/supabase/admin';
 import { ROTULO_PAPEL, type Papel } from '@/lib/perfis';
 import { Botao, Selo } from '@/components/ui';
-import { alternarPerfil } from './actions';
+import { alternarCoordenacaoSecretaria, alternarPerfil } from './actions';
 import { FormularioConvite } from './formulario';
 
 export const metadata: Metadata = { title: 'Usuários' };
@@ -16,7 +16,7 @@ export default async function Usuarios() {
   const eAdmin = sessao.papeis.includes('admin');
   const supabase = await criarClienteSupabase();
 
-  const [{ data: atribuicoes }, { data: pessoas }, { data: turmas }, { data: componentes }] = await Promise.all([
+  const [{ data: atribuicoes }, { data: pessoas }, { data: turmas }, { data: componentes }, { data: escola }] = await Promise.all([
     supabase.from('atribuicoes')
       .select('id, user_id, papel, ativo, turma:turmas(nome), componente:componentes(nome)')
       .neq('papel', 'responsavel')
@@ -24,7 +24,9 @@ export default async function Usuarios() {
     supabase.from('pessoas').select('user_id, nome').not('user_id', 'is', null),
     supabase.from('turmas').select('id, nome, ano_letivo:anos_letivos!inner(ativo)').eq('ano_letivo.ativo', true).order('nome'),
     supabase.from('componentes').select('id, nome').order('ordem'),
+    supabase.from('escola').select('coordenacao_faz_secretaria').maybeSingle(),
   ]);
+  const coordFazSecretaria = Boolean(escola?.coordenacao_faz_secretaria);
 
   // E-mails vêm do serviço de autenticação (só o servidor tem acesso).
   const emails = new Map<string, string>();
@@ -92,14 +94,34 @@ export default async function Usuarios() {
             </ul>
           )}
         </section>
+        <div className="coluna-lateral">
+          <section className="painel" aria-labelledby="t-coord-sec">
+            <h2 id="t-coord-sec" className="secao-titulo">Coordenação e secretaria</h2>
+            <p style={{ margin: '8px 0' }}>
+              <Selo tom={coordFazSecretaria ? 'verde' : 'neutro'}>{coordFazSecretaria ? 'Ligado' : 'Desligado'}</Selo>{' '}
+              {coordFazSecretaria
+                ? 'A coordenação também faz o trabalho da secretaria: matrículas, documentos, fichas e acesso das famílias.'
+                : 'Só a secretaria faz matrículas, documentos, fichas e acesso das famílias.'}
+            </p>
+            <p className="legenda" style={{ margin: '0 0 12px' }}>
+              Útil enquanto a escola não tem secretária. A aprovação da matrícula continua sendo da direção.
+            </p>
+            <form action={alternarCoordenacaoSecretaria}>
+              <input type="hidden" name="ligar" value={String(!coordFazSecretaria)} />
+              <Botao type="submit" tamanho="sm" variante="secundario">
+                {coordFazSecretaria ? 'Desligar' : 'Ligar'}
+              </Botao>
+            </form>
+          </section>
         {eAdmin ? (
-          <div className="coluna-lateral">
+          <>
             <FormularioConvite turmas={(turmas ?? []).map((t) => ({ id: t.id, nome: t.nome }))} componentes={componentes ?? []} />
             <p className="legenda" style={{ margin: 0 }}>
               Contas de famílias são criadas pela secretaria, na ficha de cada aluno.
             </p>
-          </div>
+          </>
         ) : null}
+        </div>
       </div>
     </main>
   );
